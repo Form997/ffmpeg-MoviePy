@@ -5,7 +5,6 @@ import argparse
 import json
 import shutil
 import sys
-from pathlib import Path
 
 from .planner import build_plan
 from .project import ProjectError, load_project
