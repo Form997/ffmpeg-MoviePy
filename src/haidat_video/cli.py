@@ -9,6 +9,7 @@ import sys
 from .planner import build_plan
 from .project import ProjectError, load_project
 from .renderer import RenderError, render
+from .moviepy_adapter import render_with_moviepy
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -20,6 +21,7 @@ def main(argv: list[str] | None = None) -> int:
         command.add_argument("project", help="Path to project JSON")
         if name == "render":
             command.add_argument("--output", default="output/video.mp4")
+            command.add_argument("--engine", choices=("ffmpeg", "moviepy"), default="ffmpeg")
     args = parser.parse_args(argv)
     try:
         if args.command == "doctor":
@@ -36,10 +38,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "plan":
             print(json.dumps(plan, indent=2, ensure_ascii=False))
         else:
-            result = render(plan, project["_project_dir"], args.output)
+            if args.engine == "moviepy":
+                result = render_with_moviepy(plan, project["_project_dir"], args.output)
+            else:
+                result = render(plan, project["_project_dir"], args.output)
             print(f"Rendered: {result}")
         return 0
-    except (ProjectError, RenderError) as exc:
+    except (ProjectError, RenderError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
 
