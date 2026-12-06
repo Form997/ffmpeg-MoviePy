@@ -6,10 +6,10 @@ import json
 import shutil
 import sys
 
+from .moviepy_adapter import render_with_moviepy
 from .planner import build_plan
 from .project import ProjectError, load_project
 from .renderer import RenderError, render
-from .moviepy_adapter import render_with_moviepy
 
 
 def main(argv: list[str] | None = None) -> int:
