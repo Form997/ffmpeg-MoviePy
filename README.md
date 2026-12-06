@@ -24,6 +24,7 @@ HAI ĐẤT VIDEO ENGINE is a modular video-production toolkit built around **FFm
 - Project manifest validation (JSON).
 - Timeline planning for image/video/audio/caption assets.
 - FFmpeg command construction with safe argument boundaries.
+- Optional MoviePy adapter selectable with `--engine moviepy`; FFmpeg remains the low-memory default.
 - Render presets: vertical 1080×1920, landscape 1920×1080 and square 1080×1080.
 - CLI commands: `doctor`, `validate`, `plan`, `render`.
 - Unit tests and GitHub Actions CI.
@@ -41,6 +42,8 @@ haidat-video doctor
 haidat-video validate examples/first-video.json
 haidat-video plan examples/first-video.json
 haidat-video render examples/first-video.json --output output/first-video.mp4
+# Optional MoviePy engine (install .[moviepy] first)
+haidat-video render examples/first-video.json --engine moviepy --output output/moviepy.mp4
 ```
 
 MoviePy is an optional extra:
