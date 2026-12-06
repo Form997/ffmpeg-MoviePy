@@ -15,7 +15,14 @@ def render_with_moviepy(
     output: str | Path,
 ) -> Path:
     try:
-        from moviepy import AudioFileClip, ImageClip, VideoFileClip, concatenate_videoclips
+        from moviepy import (
+            AudioFileClip,
+            ColorClip,
+            CompositeVideoClip,
+            ImageClip,
+            VideoFileClip,
+            concatenate_videoclips,
+        )
     except ImportError as exc:
         raise RuntimeError(
             'MoviePy is optional. Install it with: pip install -e ".[moviepy]"'
@@ -35,7 +42,17 @@ def render_with_moviepy(
                 clip = ImageClip(str(source)).with_duration(duration)
             else:
                 clip = VideoFileClip(str(source)).subclipped(0, duration)
-            clip = clip.resized(new_size=(plan["width"], plan["height"]))
+            scale = min(plan["width"] / clip.w, plan["height"] / clip.h)
+            clip = clip.resized(scale)
+            background = ColorClip(
+                size=(plan["width"], plan["height"]),
+                color=(0, 0, 0),
+                duration=duration,
+            )
+            clip = CompositeVideoClip(
+                [background, clip.with_position("center")],
+                size=(plan["width"], plan["height"]),
+            )
             clips.append(clip)
 
         final_clip = concatenate_videoclips(clips, method="compose")
