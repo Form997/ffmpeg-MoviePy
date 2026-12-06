@@ -1,7 +1,7 @@
 import pytest
 
-from haidat_video.project import ProjectError, validate_project
 from haidat_video.planner import build_plan
+from haidat_video.project import ProjectError, validate_project
 
 
 def sample():
