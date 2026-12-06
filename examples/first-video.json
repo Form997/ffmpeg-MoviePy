@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "HAI ĐẤT - video đầu tay",
+  "preset": "vertical",
+  "fps": 30,
+  "scenes": [
+    { "type": "image", "src": "media/scene-01.jpg", "duration": 5 },
+    { "type": "image", "src": "media/scene-02.jpg", "duration": 5 }
+  ],
+  "audio": { "src": "media/music.mp3" }
+}
