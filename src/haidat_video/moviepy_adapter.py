@@ -8,6 +8,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from .renderer import validate_destination
+
 
 def render_with_moviepy(
     plan: dict[str, Any],
@@ -29,9 +31,10 @@ def render_with_moviepy(
         ) from exc
 
     root = Path(project_dir)
-    output_path = Path(output).expanduser().resolve()
+    output_path = validate_destination(plan, project_dir, output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     clips = []
+    readers = []
     audio_clip = None
     final_clip = None
     try:
@@ -41,7 +44,9 @@ def render_with_moviepy(
             if scene["type"] == "image":
                 clip = ImageClip(str(source)).with_duration(duration)
             else:
-                clip = VideoFileClip(str(source)).subclipped(0, duration)
+                reader = VideoFileClip(str(source), audio=False)
+                readers.append(reader)
+                clip = reader.subclipped(0, min(duration, reader.duration))
             scale = min(plan["width"] / clip.w, plan["height"] / clip.h)
             clip = clip.resized(scale)
             background = ColorClip(
@@ -58,7 +63,9 @@ def render_with_moviepy(
         final_clip = concatenate_videoclips(clips, method="compose")
         if plan.get("audio"):
             audio_path = (root / plan["audio"]["src"]).resolve()
-            audio_clip = AudioFileClip(str(audio_path)).subclipped(0, plan["duration"])
+            reader = AudioFileClip(str(audio_path))
+            readers.append(reader)
+            audio_clip = reader.subclipped(0, min(reader.duration, plan["duration"]))
             final_clip = final_clip.with_audio(audio_clip)
         final_clip.write_videofile(
             str(output_path),
@@ -76,3 +83,5 @@ def render_with_moviepy(
             audio_clip.close()
         for clip in clips:
             clip.close()
+        for reader in readers:
+            reader.close()
