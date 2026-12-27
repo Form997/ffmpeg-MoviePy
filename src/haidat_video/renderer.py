@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -20,11 +21,10 @@ def build_ffmpeg_command(plan: dict[str, Any], project_dir: str | Path, output: 
         raise RenderError("FFmpeg was not found on PATH. Install FFmpeg and retry.")
     root = Path(project_dir)
     output_path = Path(output).expanduser().resolve()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
     scenes = plan["scenes"]
-    args = ["ffmpeg", "-y"]
+    args = ["ffmpeg", "-nostdin", "-y"]
     for scene in scenes:
-        args.extend(["-loop", "1"] if scene["type"] == "image" else [])
+        args.extend(["-loop", "1", "-framerate", str(plan["fps"])] if scene["type"] == "image" else [])
         args.extend(["-t", str(scene["duration"]), "-i", str((root / scene["src"]).resolve())])
     audio = plan.get("audio")
     if audio:
@@ -38,7 +38,8 @@ def build_ffmpeg_command(plan: dict[str, Any], project_dir: str | Path, output: 
             f"[{index}:v]scale={plan['width']}:{plan['height']}:"
             f"force_original_aspect_ratio=decrease,pad={plan['width']}:{plan['height']}:"
             f"(ow-iw)/2:(oh-ih)/2,setsar=1,fps={plan['fps']},"
-            f"format=yuv420p,setpts=PTS-STARTPTS[{label}]"
+            f"format=yuv420p,tpad=stop_mode=clone:stop_duration={scene['duration']},"
+            f"trim=duration={scene['duration']},setpts=PTS-STARTPTS[{label}]"
         )
         labels.append(f"[{label}]")
     concat_inputs = "".join(labels)
@@ -46,20 +47,44 @@ def build_ffmpeg_command(plan: dict[str, Any], project_dir: str | Path, output: 
     args.extend(["-filter_complex", ";".join(filters), "-map", "[vout]"])
     if audio:
         audio_index = len(scenes)
-        filters_audio = f"[{audio_index}:a]atrim=duration={plan['duration']},asetpts=PTS-STARTPTS[aout]"
+        filters_audio = (
+            f"[{audio_index}:a:0]asetpts=PTS-STARTPTS,apad=whole_dur={plan['duration']},"
+            f"atrim=duration={plan['duration']}[aout]"
+        )
         args[args.index("-filter_complex") + 1] += ";" + filters_audio
-        args.extend(["-map", "[aout]", "-shortest"])
+        args.extend(["-map", "[aout]", "-c:a", "aac"])
     args.extend([
-        "-t", str(plan["duration"]), "-c:v", "libx264", "-preset", "veryfast",
+        "-t", str(plan["duration"]), "-r", str(plan["fps"]), "-c:v", "libx264", "-preset", "veryfast",
         "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output_path),
     ])
     return args
 
 
 def render(plan: dict[str, Any], project_dir: str | Path, output: str | Path) -> Path:
-    command = build_ffmpeg_command(plan, project_dir, output)
+    output_path = validate_destination(plan, project_dir, output)
     try:
-        subprocess.run(command, check=True)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output_path.parent) as tmp:
+            target = Path(tmp) / "video.mp4"
+            command = build_ffmpeg_command(plan, project_dir, target)
+            subprocess.run(command, check=True, timeout=120 + 20 * plan["duration"])
+            if not target.is_file() or not target.stat().st_size:
+                raise RenderError("FFmpeg produced no video.")
+            target.replace(output_path)
+    except subprocess.TimeoutExpired as exc:
+        raise RenderError("FFmpeg timed out.") from exc
     except subprocess.CalledProcessError as exc:
         raise RenderError(f"FFmpeg exited with status {exc.returncode}.") from exc
-    return Path(output).expanduser().resolve()
+    except OSError as exc:
+        raise RenderError(f"Could not save video: {exc}") from exc
+    return output_path
+
+
+def validate_destination(plan, project_dir, output):
+    destination = Path(output).expanduser().resolve()
+    if destination.suffix.lower() != ".mp4":
+        raise RenderError("Choose an .mp4 output file.")
+    for asset in [*plan["scenes"], plan.get("audio")]:
+        if asset and (Path(project_dir) / asset["src"]).resolve() == destination:
+            raise RenderError("Output must be different from source media.")
+    return destination
